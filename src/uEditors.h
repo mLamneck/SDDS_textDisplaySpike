@@ -264,6 +264,126 @@ namespace sdds{
 		};
 
 		/**
+		 * @brief TfloatEditor editor for float values
+		 *
+		 * Up/Down add/subtract a step, Left/Right make the step 10 times larger/smaller.
+		 * The cursor marks the digit of the current step (start: 1). Missing digits are
+		 * shown as zeros: leading zeros for large steps, more decimals for small steps.
+		 * Fixed-point display only (no scientific notation yet).
+		 */
+		class TfloatEditor : public TeditorBase{
+			constexpr static int MAX_EXP = 8;		// largest step 10^8
+			constexpr static int MAX_DECIMALS = 6;	// smallest step 10^-6
+			// at most 9 digits: the scaled value fits into uint32 (converted by the FPU,
+			// no software float routines as with uint64)
+			constexpr static dtypes::float32 MAX_SCALED = 999999999.0f;
+
+			dtypes::float32 Fval;
+			int Fexp = 0;			// step = 10^Fexp
+			int Fdecimals = 0;		// decimals shown
+
+			static dtypes::float32 pow10(int _exp){
+				dtypes::float32 r = 1;
+				for (; _exp > 0; _exp--) r *= 10;
+				for (; _exp < 0; _exp++) r /= 10;
+				return r;
+			}
+
+			// smallest number of decimals that shows _v completely (within float precision),
+			// independent of the menu format; limited to MAX_DECIMALS and 9 digits
+			static int initialDecimals(dtypes::float32 _v){
+				_v = mmath::abs(_v);
+				for (int dec = 0; dec < MAX_DECIMALS; dec++){
+					dtypes::float32 scaled = _v * pow10(dec);
+					if (scaled + 0.5f > MAX_SCALED) return dec > 0 ? dec - 1 : 0;
+					dtypes::float32 diff = scaled - static_cast<dtypes::float32>(static_cast<uint32_t>(scaled + 0.5f));
+					if (mmath::abs(diff) <= scaled * 1.5e-7f) return dec;	// about float precision
+				}
+				return MAX_DECIMALS;
+			}
+
+			// fixed-point string: sign, integer digits (at least Fexp+1), '.', Fdecimals
+			void format(dtypes::string& _out, int _exp, int _decimals){
+				dtypes::float32 f = mmath::abs(Fval) * pow10(_decimals) + 0.5f;
+				if (f > MAX_SCALED) f = MAX_SCALED;	// too many digits: shown clipped, fits() refuses it
+				uint32_t scaled = static_cast<uint32_t>(f);
+				const bool negative = Fval < 0 && scaled > 0;
+				char buf[24];
+				int i = sizeof(buf);
+				buf[--i] = '\0';
+				for (int d = 0; d < _decimals; d++){ buf[--i] = '0' + scaled % 10; scaled /= 10; }
+				if (_decimals > 0) buf[--i] = '.';
+				int digits = 0;
+				do { buf[--i] = '0' + scaled % 10; scaled /= 10; digits++; }
+				while ((scaled > 0 || digits <= _exp) && i > 1);
+				if (negative) buf[--i] = '-';
+				_out = &buf[i];
+			}
+
+			// does the display string fit with this step and number of decimals?
+			bool fits(int _exp, int _decimals){
+				if (mmath::abs(Fval) * pow10(_decimals) + 0.5f > MAX_SCALED || _exp + 1 + _decimals > 9) return false;
+				dtypes::string s;
+				format(s,_exp,_decimals);
+				return static_cast<int>(strlen(s.c_str())) <= FdisplayWidth;
+			}
+
+			void roundToDecimals(){
+				dtypes::float32 f = pow10(Fdecimals);
+				dtypes::float32 scaled = mmath::abs(Fval) * f + 0.5f;
+				if (scaled > MAX_SCALED) return;	// too large to round at this precision
+				dtypes::float32 a = static_cast<dtypes::float32>(static_cast<uint32_t>(scaled)) / f;
+				Fval = Fval < 0 ? -a : a;
+			}
+
+			void keyLeft() override {
+				if (Fexp < MAX_EXP && fits(Fexp+1,Fdecimals)) Fexp++;
+			}
+
+			void keyRight() override {
+				if (-Fexp >= MAX_DECIMALS) return;
+				int dec = Fdecimals > -(Fexp-1) ? Fdecimals : -(Fexp-1);
+				if (!fits(Fexp-1,dec)) return;
+				Fexp--;
+				Fdecimals = dec;
+			}
+
+			void keyUp() override {
+				Fval += pow10(Fexp);
+				roundToDecimals();
+			}
+
+			void keyDown() override {
+				Fval -= pow10(Fexp);
+				roundToDecimals();
+			}
+
+			void keyEnter() override{
+				*static_cast<Tfloat32*>(Fdescr) = Fval;
+			}
+
+			int displayCursorPos() override{
+				// characters right of the cursor digit
+				int right = Fexp >= 0 ? Fexp + (Fdecimals > 0 ? Fdecimals + 1 : 0) : Fdecimals + Fexp;
+				return FdisplayWidth - right - 1;
+			}
+
+			void getDisplayString(dtypes::string& _out) override{
+				format(_out,Fexp,Fdecimals);
+			}
+
+			public:
+				void init(Tdescr* _d, int _dispWidth) override{
+					TeditorBase::init(_d,_dispWidth);
+					Fval = *static_cast<Tfloat32*>(_d);
+					// NaN (unset) or infinite: start editing at 0
+					if (Fval != Fval || Fval > 3.4e38f || Fval < -3.4e38f) Fval = 0;
+					Fexp = 0;
+					Fdecimals = initialDecimals(Fval);	// the value itself stays untouched
+				}
+		};
+
+		/**
 		 * @brief TeditorContainer SingletonContainer for all possible editors
 		 * 
 		 */
@@ -280,7 +400,7 @@ namespace sdds{
 					TintEditor<Tint8> Fint8Editor;
 					TintEditor<Tint16> Fint16Editor;
 					TintEditor<Tint32> Fint32Editor;
-					TintEditor<Tfloat32> Ffloat32Editor;
+					TfloatEditor Ffloat32Editor;
 					TtimeEditor FtimeEditor;
 				};
 				Tcontainer Fcontainer;
@@ -313,7 +433,7 @@ namespace sdds{
 					else if (t == sdds::Ttype::ENUM) 
 						Finstance = new (&Fcontainer.FenumEditor) TenumEditor;
 					else if (t == sdds::Ttype::FLOAT32) 
-						Finstance = new (&Fcontainer.Ffloat32Editor) TintEditor<Tfloat32>;
+						Finstance = new (&Fcontainer.Ffloat32Editor) TfloatEditor;
 					else
 						return nullptr;
 					

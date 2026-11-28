@@ -293,6 +293,9 @@ class TtextDisplaySpike : Tthread{
 				FvalueInEditor = itemUnderC;
 				auto editor = FeditorContainer.create(itemUnderC,VAL_COL_WIDTH);
 				if(!editor) return;
+				// show the value as the editor formats it (may differ from the menu format)
+				editor->getDisplayString(FworkStr);
+				valueColumnToDisplay(Fdisplay->getCursor().y,FworkStr.c_str());
 				setCursorX(editor->displayCursorPos() + VAL_COL_START);
 			}
 		}
