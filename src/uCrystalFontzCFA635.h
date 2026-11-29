@@ -309,6 +309,7 @@ namespace sdds{
 									break;
 								}
 							}
+							/* fall through */
 
 						//scanning for a valid length
 						case 1: 
@@ -318,6 +319,7 @@ namespace sdds{
 								return true;
 							}
 							FrecState = 2;
+							/* fall through */
 
 						//wait for enough bytes to arrive
 						case 2:
