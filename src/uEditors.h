@@ -2,6 +2,7 @@
 #define UEDITOR_H
 
 #include <uTypedef.h>
+#include <uConv.h>
 
 //Dear AVR-GCC, thanks for keeping C++ interesting: every line of portable code becomes a new adventure here.
 #include "uMmath.h"
@@ -32,7 +33,8 @@ namespace sdds{
 				virtual void keyEnter(){ }; 
 				virtual void keyEsc(){ FeditDone = true; }; 
 				virtual int displayCursorPos() = 0;
-				virtual void getDisplayString(dtypes::string& _out) = 0;
+				/** the value being edited as text, in _buf or (enum names) in the enum table */
+				virtual const char* getDisplayString(sdds::conv::Tbuf& _buf) = 0;
 				bool editDone(){ return FeditDone; }
 		};
 
@@ -57,12 +59,12 @@ namespace sdds{
 
 			int displayCursorPos() override { return FdisplayWidth-1; }; 
 
-			void getDisplayString(dtypes::string& _out) override {
+			const char* getDisplayString(sdds::conv::Tbuf&) override {
 				auto it = static_cast<TenumBase*>(Fdescr)->enumInfo().iterator;
 				const char* enStr = "";
 				for (dtypes::uint32 i=0;i<=FordVal;i++)
 					enStr = it.next();
-				_out = enStr;
+				return enStr;
 			};
 
 			dtypes::uint32 FordVal;
@@ -116,16 +118,12 @@ namespace sdds{
 				return FdisplayWidth - FcursorPos - 1;
 			};
 
-			void getDisplayString(dtypes::string& _out) override{
+			const char* getDisplayString(sdds::conv::Tbuf& _buf) override{
 				if (Fdescr->showOption() == sdds::opt::showHex)
-					return sdds::to_string_hex(_out,&Fint,sizeof(Fint));
-				else if (Fdescr->showOption() == sdds::opt::showBin)
-					return sdds::to_string_bin(_out,&Fint,sizeof(Fint));
-				else{
-					return sdds::to_string(_out,Fint);
-				}
-				_out = "";
-				//return "";
+					return sdds::conv::hexToText(_buf,&Fint,sizeof(Fint));
+				if (Fdescr->showOption() == sdds::opt::showBin)
+					return sdds::conv::binToText(_buf,&Fint,sizeof(Fint));
+				return sdds::conv::numberToText(_buf,Fint);
 			};
 
 			TworkInteger Fint;
@@ -252,8 +250,8 @@ namespace sdds{
 				Ftime.tv_usec -= FuSecInc;
 			}
 
-			void getDisplayString(dtypes::string& _out) override{
-				sdds::to_string(_out,*static_cast<Ttime*>(Fdescr),Ftime);
+			const char* getDisplayString(sdds::conv::Tbuf& _buf) override{
+				return sdds::conv::timeToText(_buf,Ftime,Fdescr->showOption() == sdds::opt::timeRel);
 			};
 
 			public:
@@ -303,13 +301,13 @@ namespace sdds{
 			}
 
 			// fixed-point string: sign, integer digits (at least Fexp+1), '.', Fdecimals
-			void format(dtypes::string& _out, int _exp, int _decimals){
+			const char* format(sdds::conv::Tbuf& _buf, int _exp, int _decimals){
 				dtypes::float32 f = mmath::abs(Fval) * pow10(_decimals) + 0.5f;
 				if (f > MAX_SCALED) f = MAX_SCALED;	// too many digits: shown clipped, fits() refuses it
 				uint32_t scaled = static_cast<uint32_t>(f);
 				const bool negative = Fval < 0 && scaled > 0;
-				char buf[24];
-				int i = sizeof(buf);
+				char* buf = _buf.s;
+				int i = sdds::conv::BUF_SIZE;
 				buf[--i] = '\0';
 				for (int d = 0; d < _decimals; d++){ buf[--i] = '0' + scaled % 10; scaled /= 10; }
 				if (_decimals > 0) buf[--i] = '.';
@@ -317,15 +315,14 @@ namespace sdds{
 				do { buf[--i] = '0' + scaled % 10; scaled /= 10; digits++; }
 				while ((scaled > 0 || digits <= _exp) && i > 1);
 				if (negative) buf[--i] = '-';
-				_out = &buf[i];
+				return &buf[i];
 			}
 
 			// does the display string fit with this step and number of decimals?
 			bool fits(int _exp, int _decimals){
 				if (mmath::abs(Fval) * pow10(_decimals) + 0.5f > MAX_SCALED || _exp + 1 + _decimals > 9) return false;
-				dtypes::string s;
-				format(s,_exp,_decimals);
-				return static_cast<int>(strlen(s.c_str())) <= FdisplayWidth;
+				sdds::conv::Tbuf buf;
+				return static_cast<int>(strlen(format(buf,_exp,_decimals))) <= FdisplayWidth;
 			}
 
 			void roundToDecimals(){
@@ -368,8 +365,8 @@ namespace sdds{
 				return FdisplayWidth - right - 1;
 			}
 
-			void getDisplayString(dtypes::string& _out) override{
-				format(_out,Fexp,Fdecimals);
+			const char* getDisplayString(sdds::conv::Tbuf& _buf) override{
+				return format(_buf,Fexp,Fdecimals);
 			}
 
 			public:

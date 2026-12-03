@@ -4,7 +4,7 @@
 #include "uAbstractTextDisplay.h"
 #include "uMultask.h"
 #include "uTypedef.h"
-#include "uSddsToString.h"
+#include "uConv.h"
 #include "uEditors.h"
 
 template<class TdisplayType>
@@ -44,7 +44,6 @@ class TtextDisplaySpike : Tthread{
 		Tview* FcurrView;
 		TmenuHandle* currMenu() { return FcurrView->menuHandle(); }
 
-		dtypes::string FworkStr;
 
 		Tview* findView(Tstruct* _menu){
 			for (auto i = 0; i<N_VIEWS; i++)
@@ -108,8 +107,8 @@ class TtextDisplaySpike : Tthread{
 		}
 
 		void valueColumnToDisplay(int _dispRow, Tdescr* _d){
-			sdds::to_string(FworkStr,_d);
-			valueColumnToDisplay(_dispRow,FworkStr.c_str());
+			sdds::conv::Tbuf buf;
+			valueColumnToDisplay(_dispRow,sdds::conv::toDisplayText(_d,buf));
 		}
 
 		/**
@@ -210,8 +209,8 @@ class TtextDisplaySpike : Tthread{
 				editDone();
 				return true;
 			}
-			editor->getDisplayString(FworkStr);
-			valueColumnToDisplay(Fdisplay->getCursor().y,FworkStr.c_str());
+			sdds::conv::Tbuf buf;
+			valueColumnToDisplay(Fdisplay->getCursor().y,editor->getDisplayString(buf));
 			setCursorX(editor->displayCursorPos() + VAL_COL_START);
 			return true;
 		}
@@ -294,8 +293,8 @@ class TtextDisplaySpike : Tthread{
 				auto editor = FeditorContainer.create(itemUnderC,VAL_COL_WIDTH);
 				if(!editor) return;
 				// show the value as the editor formats it (may differ from the menu format)
-				editor->getDisplayString(FworkStr);
-				valueColumnToDisplay(Fdisplay->getCursor().y,FworkStr.c_str());
+				sdds::conv::Tbuf buf;
+				valueColumnToDisplay(Fdisplay->getCursor().y,editor->getDisplayString(buf));
 				setCursorX(editor->displayCursorPos() + VAL_COL_START);
 			}
 		}
