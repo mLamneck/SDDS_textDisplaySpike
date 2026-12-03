@@ -119,9 +119,10 @@ namespace sdds{
 			};
 
 			const char* getDisplayString(sdds::conv::Tbuf& _buf) override{
-				if (Fdescr->showOption() == sdds::opt::showHex)
+				sdds::Toption opt = Fdescr->option();
+				if (opt.showHex())
 					return sdds::conv::hexToText(_buf,&Fint,sizeof(Fint));
-				if (Fdescr->showOption() == sdds::opt::showBin)
+				if (opt.showBin())
 					return sdds::conv::binToText(_buf,&Fint,sizeof(Fint));
 				return sdds::conv::numberToText(_buf,Fint);
 			};
@@ -136,9 +137,10 @@ namespace sdds{
 					FdisplayWidth = _displayWith;
 					Fdescr = _d;
 					Fint = *static_cast<TdescrType*>(_d);
-					if (Fdescr->showOption() == sdds::opt::showHex)
+					sdds::Toption opt = Fdescr->option();
+					if (opt.showHex())
 						FmaxCursorPos = Fdescr->valSize()*2-1;
-					else if (Fdescr->showOption() == sdds::opt::showBin)
+					else if (opt.showBin())
 						FmaxCursorPos = Fdescr->valSize()*8-1;
 					else
 						FmaxCursorPos = MAX_DIGITS-1;
@@ -146,12 +148,11 @@ namespace sdds{
 
 			private:
 				TworkInteger getWeight(){
-					switch(Fdescr->showOption()){
-						case sdds::opt::showHex:
-							return static_cast<TworkInteger>(mmath::pow(16, FcursorPos));
-						case sdds::opt::showBin:
-							return static_cast<TworkInteger>(mmath::pow(2, FcursorPos));
-					}
+					sdds::Toption opt = Fdescr->option();
+					if (opt.showHex())
+						return static_cast<TworkInteger>(mmath::pow(16, FcursorPos));
+					if (opt.showBin())
+						return static_cast<TworkInteger>(mmath::pow(2, FcursorPos));
 					return static_cast<TworkInteger>(mmath::pow(10, FcursorPos));
 				}
 
@@ -251,7 +252,7 @@ namespace sdds{
 			}
 
 			const char* getDisplayString(sdds::conv::Tbuf& _buf) override{
-				return sdds::conv::timeToText(_buf,Ftime,Fdescr->showOption() == sdds::opt::timeRel);
+				return sdds::conv::timeToText(_buf,Ftime,Fdescr->option().timeRel());
 			};
 
 			public:
