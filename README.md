@@ -44,7 +44,7 @@ Note also how the cursor position and the vertical scroll position is restored f
 
 This library uses the SDDS Core library, which has to be installed first when using Arduino IDE:
 
- 1. Clone the [SDDS Core Library](https://github.com/mLamneck/SDDS) into your library folder.
+ 1. Clone the [SDDS Core Library](https://github.com/mLamneck/SDDS), version 0.3.0, into your library folder.
  2. Clone this repository into your library folder.
  3. Install [LiquidCrystal](https://github.com/arduino-libraries/LiquidCrystal).
 
