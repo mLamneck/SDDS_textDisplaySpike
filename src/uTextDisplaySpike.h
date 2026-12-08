@@ -149,9 +149,91 @@ class TtextDisplaySpike : Tthread{
 			FcurrView = findView(_menu);
 			FcurrView->menu = _menu;
 			FmenuEvent.setObservedRange(0,255);
+			//the observed struct goes with the report observersChanged: the owner of a
+			//partly loaded tree (vBus client mirror) loads it and links its values
+			FmenuEvent.setObservedObj(_menu);
 			FcurrView->menuHandle()->events()->push_first(&FmenuEvent);
+			clampCursor();
 			displayMenu();
 		}
+
+		/** keep the cursor on an existing row (the struct may have fewer children now) */
+		void clampCursor(){
+			int n = currMenu()->childCount();
+			if (FcurrView->firstVisible + FcurrView->cursorY < n)
+				return;
+			if (n <= 0){
+				FcurrView->firstVisible = 0;
+				FcurrView->cursorY = 0;
+				return;
+			}
+			if (FcurrView->firstVisible >= n)
+				FcurrView->firstVisible = static_cast<dtypes::uint8>(n > N_LINES ? n - N_LINES : 0);
+			FcurrView->cursorY = static_cast<dtypes::uint8>(n - 1 - FcurrView->firstVisible);
+		}
+
+#if SDDS_DYNAMIC_TREE
+		/*****************************************************
+		 * dynamic trees: nodes come and go while a menu is shown
+		 *	added/removed in the current menu: draw it again
+		 *	current menu (or an editor value) removed: go to the
+		 *	struct the removed subtree hung in
+		 * The tree is changing during the report, so only the
+		 * pointers are fixed here; drawing follows in FevTree.
+		 *****************************************************/
+
+		class TtreeWatcher : public sdds::TtreeListener{
+				TtextDisplaySpike* Fspike;
+			public:
+				TtreeWatcher(TtextDisplaySpike* _spike) : Fspike(_spike) {}
+				void onTreeEvent(sdds::TreeEvent _ev, Tdescr* _node) override {
+					Fspike->onTreeEvent(_ev,_node);
+				}
+		};
+		TtreeWatcher FtreeListener;
+		Tevent FevTree;
+		bool FreenterMenu = false;
+
+		void onTreeEvent(sdds::TreeEvent _ev, Tdescr* _node){
+			if (!_node || !FcurrView->menu)
+				return;
+			if (_ev == sdds::TreeEvent::added){
+				if (_node->parent() == currMenu())
+					FevTree.setTimeEvent(50);		//many nodes of a level in a row: draw once
+				return;
+			}
+			if (_ev != sdds::TreeEvent::removing)
+				return;
+
+			if (FvalueInEditor && FvalueInEditor->isWithin(_node)){
+				FeditorContainer.destroy();
+				FvalueInEditor = nullptr;
+			}
+			for (auto i = 0; i<N_VIEWS; i++){
+				auto& v = Fviews[i];
+				if (&v != FcurrView && v.menu && v.menu->isWithin(_node))
+					v = Tview();
+			}
+			if (FcurrView->menu->isWithin(_node)){
+				//removeDescr unlinks FmenuEvent from the removed subtree itself
+				*FcurrView = Tview();
+				FcurrView = findView(_node->parent());
+				FreenterMenu = true;
+			}
+			FevTree.setTimeEvent(50);
+		}
+
+		void onTreeChanged(){
+			if (FreenterMenu){
+				FreenterMenu = false;
+				setCursorX(0);
+				enterMenu(FcurrView->menu);
+				return;
+			}
+			clampCursor();
+			displayMenu();
+		}
+#endif
 
 		void leaveMenu(){
 			enterMenu(FcurrView->menu->parent());
@@ -337,6 +419,10 @@ class TtextDisplaySpike : Tthread{
 				if (FmenuEvent.getChangedItemCount() > 0)
 					displayMenu(false);
 				_ev->setTimeEvent(250);		//limit update rate to 4Hz
+#if SDDS_DYNAMIC_TREE
+			} else if (_ev == &FevTree){
+				onTreeChanged();
+#endif
 			} else if (isTaskEvent(_ev)){
 				static bool init = true;
 				if (init){
@@ -354,11 +440,18 @@ class TtextDisplaySpike : Tthread{
 		TtextDisplaySpike(TmenuHandle& _root, TdisplayType& _display)
 			: FevReadKey(this)
 			, FmenuEvent(this)
+#if SDDS_DYNAMIC_TREE
+			, FtreeListener(this)
+			, FevTree(this)
+#endif
 		{
 			Fdisplay = &_display;
 			Froot = &_root;
 			FcurrView = findView(_root);
 			FevReadKey.setTimeEvent(10);
+#if SDDS_DYNAMIC_TREE
+			sdds::TtreeListener::add(FtreeListener);
+#endif
 		}
 };
 
